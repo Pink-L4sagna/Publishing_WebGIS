@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peta Transportasi Umum dan Taman Kota Tangerang</title>
+<meta name="description" content="Jelajahi jalan utama, halte Bus Rapid Transit, taman, serta batas kota dan kecamatan di Kota Tangerang dalam satu peta interaktif.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/leaflet-measure.css">
+<style>
+:root{--ink:#14231F;--muted:#5A6B66;--line:#CFDAD6;--teal:#0F4C45;--transit:#1F5FBF;
+--head:"Bricolage Grotesque",system-ui,sans-serif;--body:"Instrument Sans",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%!important;width:100%;overflow:hidden!important;position:static!important;background:#EEF3F1;color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+h1,h2,h3{font-family:var(--head);line-height:1.1;margin:0;letter-spacing:-.02em}
+p{margin:0}
+:focus-visible{outline:3px solid var(--transit);outline-offset:2px}
+
+/* Peta memenuhi seluruh halaman */
+#map{position:fixed;inset:0;width:100%;height:100%;z-index:0;font:12px/1.5 "Helvetica Neue",Arial,Helvetica,sans-serif;color:#333}
+#map *{box-sizing:content-box}
+#map .leaflet-control-layers{max-width:300px}
+#map .leaflet-control-layers-list{max-height:calc(100vh - 170px);overflow-y:auto;overflow-x:hidden;padding-right:4px}
+#map .leaflet-control-layers label,#map .leaflet-control-layers-list div{margin:0}
+#map .leaflet-control-layers img{max-width:none;vertical-align:middle;margin-right:4px}
+#map .leaflet-control-layers table{border-collapse:collapse;margin:4px 0 6px 8px}
+#map .leaflet-control-layers td{padding:2px 6px 2px 0;border:0}
+#map .leaflet-popup-content{font-size:12px;line-height:1.4}
+#map .leaflet-popup-content table{border-collapse:collapse}
+#map .leaflet-popup-content td{padding:3px 0;border:0}
+#map a{color:inherit}
+#map .leaflet-marker-icon{filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+@media(max-width:650px){#map .leaflet-control-layers{max-width:230px}}
+
+.lg-dot{display:inline-block;width:14px;height:14px;border-radius:3px;border:2px solid #fff;box-shadow:0 0 0 1px #0003;vertical-align:-3px}
+.lg-line{display:inline-block;width:28px;height:0;vertical-align:middle}
+.lg-box{display:inline-block;width:18px;height:12px;border:3px solid #0F4C45;background:#0F4C450D;border-radius:2px;vertical-align:-2px}
+
+/* Bar judul di atas peta */
+.topbar{position:fixed;top:0;left:0;right:0;height:60px;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-bottom:2px solid var(--teal);padding:0 16px;box-shadow:0 4px 14px -8px #0F4C4577}
+.topbar .ttl{display:flex;align-items:center;gap:12px;min-width:0}
+.topbar .dot{width:12px;height:12px;border-radius:2px;background:var(--transit);box-shadow:0 0 0 3px #1F5FBF33;flex:none}
+.topbar h1{font-size:1.3rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar small{display:block;color:var(--muted);font-size:.78rem;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{font:600 .85rem var(--body);background:var(--teal);color:#fff;border:0;border-radius:3px;padding:9px 16px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#0b3a35}
+/* Kontrol Leaflet turun di bawah bar judul */
+#map .leaflet-top{top:60px}
+#map .leaflet-control-layers,#map .leaflet-bar,#map .leaflet-bar a{border-radius:3px}
+#map .leaflet-bar a:first-child{border-radius:3px 3px 0 0}
+#map .leaflet-bar a:last-child{border-radius:0 0 3px 3px}
+#map .leaflet-popup-content-wrapper{border-radius:3px}
+#map .leaflet-popup-tip{border-radius:0}
+/* Font legenda dan objek */
+#map .leaflet-control-layers,#map .leaflet-control-layers *,
+#map .leaflet-popup-content,#map .leaflet-popup-content *{font-family:"Courier New",Courier,monospace}
+
+/* Panel informasi (geser dari kiri) */
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(440px,100vw);z-index:2000;background:#EEF3F1;transform:translateX(-102%);transition:transform .25s ease;overflow-y:auto;padding:24px 22px 32px;box-shadow:12px 0 40px -20px #000a}
+.drawer.open{transform:none}
+.drawer header{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:6px}
+.drawer h2{font-size:1.5rem}
+.drawer h3{font-size:1.02rem;font-weight:600;margin-bottom:4px}
+.close{background:#fff;border:1px solid var(--line);border-radius:3px;width:36px;height:36px;font-size:1.2rem;cursor:pointer;flex:none}
+.drawer .intro{color:var(--muted);margin:8px 0 20px}
+.drawer section{border-top:1px solid var(--line);padding:18px 0}
+.drawer section>h3.sec{font-family:var(--head);font-size:1.1rem;font-weight:700;margin-bottom:12px}
+.layer{background:#fff;border-radius:3px;padding:14px 16px;border-left:5px solid var(--c);margin-bottom:10px}
+.layer p{color:var(--muted);font-size:.9rem}
+.roads{list-style:none;padding:0;margin:10px 0 0;font-size:.85rem;display:grid;gap:5px}
+.roads li{display:flex;align-items:center;gap:10px}
+.roads b{display:block;width:28px;height:0;border-top:4px solid var(--c);flex:none}
+.feat p{color:var(--muted);font-size:.92rem;margin-bottom:12px}
+.table{background:#fff;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.table div{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;padding:11px 14px;font-size:.9rem;border-bottom:1px solid var(--line)}
+.table div:last-child{border:0}
+.table span:first-child{font-weight:600}
+.table span:last-child{color:var(--muted)}
+.drawer footer{color:var(--muted);font-size:.8rem;border-top:1px solid var(--line);padding-top:14px}
+.scrim{position:fixed;inset:0;z-index:1500;background:#0006;opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.open{opacity:1;pointer-events:auto}
+@media(max-width:650px){.topbar small{display:none}.topbar h1{font-size:1.05rem}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Peta interaktif Kota Tangerang"></div>
+
+<div class="topbar">
+  <div class="ttl"><i class="dot"></i><div><h1>Peta Transportasi Umum dan Taman Kota Tangerang</h1></div></div>
+  <button class="btn" id="openInfo" aria-controls="drawer" aria-expanded="false">Tentang peta</button>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Tentang peta" aria-hidden="true">
+  <header>
+    <h2>Peta Transportasi Umum dan Taman Kota Tangerang</h2>
+    <button class="close" id="closeInfo" aria-label="Tutup panel">&times;</button>
+  </header>
+  <p class="intro">Lihat jalan utama, halte Bus Rapid Transit, dan taman dalam satu peta. Klik titik mana pun untuk melihat nama, jenis, dan alamatnya.</p>
+
+  <section>
+    <h3 class="sec">Lima lapisan data</h3>
+    <div class="layer" style="--c:#3E8E3E"><h3>Taman</h3><p>Lokasi taman lengkap dengan nama, kategori, jenis, dan alamat.</p></div>
+    <div class="layer" style="--c:#1F5FBF"><h3>Halte Bus Rapid Transit</h3><p>Titik halte beserta nama, tipe, dan jenisnya.</p></div>
+    <div class="layer" style="--c:#E0992B"><h3>Jalan utama</h3><p>Jaringan jalan menurut fungsinya. Warna dan ketebalan garis menunjukkan kelas jalan.</p>
+      <ul class="roads">
+        <li style="--c:#C0392B"><b style="border-top-width:5px"></b>Jalan tol</li>
+        <li style="--c:#E0992B"><b style="border-top-width:4.5px"></b>Arteri primer</li>
+        <li style="--c:#F2C14E"><b style="border-top-width:3.5px"></b>Arteri sekunder</li>
+        <li style="--c:#6E7F8D"><b style="border-top-width:3px"></b>Kolektor primer</li>
+        <li style="--c:#A6B1BA"><b style="border-top-width:2px"></b>Kolektor sekunder</li>
+        <li style="--c:#7A5C8E"><b style="border-top-width:2.5px;border-top-style:dashed"></b>Jalan KA</li>
+      </ul>
+    </div>
+    <div class="layer" style="--c:#4A5568"><h3>Batas kecamatan</h3><p>Garis wilayah tiap kecamatan di dalam kota.</p></div>
+    <div class="layer" style="--c:#0F4C45"><h3>Batas kota</h3><p>Cakupan wilayah administrasi Kota Tangerang.</p></div>
+  </section>
+
+  <section class="feat">
+    <h3 class="sec">Yang bisa kamu lakukan di peta</h3>
+    <h3>Cari lokasi</h3><p>Ketik nama tempat atau alamat, lalu peta langsung bergeser ke sana.</p>
+    <h3>Ukur jarak dan luas</h3><p>Gambar garis atau area untuk mengetahui panjang dalam meter dan kilometer, atau luas dalam meter persegi dan hektare.</p>
+    <h3>Lihat detail objek</h3><p>Klik halte, taman, atau jalan untuk membuka jendela berisi atribut lengkapnya.</p>
+    <h3>Bagikan posisi peta</h3><p>Alamat web ikut berubah saat peta digeser atau diperbesar. Salin alamatnya untuk membagikan tampilan yang sama.</p>
+  </section>
+
+  <section>
+    <h3 class="sec">Informasi pada tiap objek</h3>
+    <div class="table">
+      <div><span>Taman</span><span>Nama objek, kategori, alamat, jenis</span></div>
+      <div><span>Halte BRT</span><span>Nama halte, tipe halte, jenis halte</span></div>
+      <div><span>Jalan utama</span><span>Nama jalan, fungsi jalan</span></div>
+      <div><span>Kecamatan</span><span>Nama wilayah</span></div>
+    </div>
+  </section>
+
+  <footer>Dibuat dengan QGIS, qgis2web, dan Leaflet. Peta dasar: Google Maps.</footer>
+</aside>
+
+
+
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/leaflet-measure.js"></script>
+        <script src="data/BatasKota_1.js"></script>
+        <script src="data/BatasKecamatan_2.js"></script>
+        <script src="data/JalanUtama_3.js"></script>
+        <script src="data/HalteBusRapidTransit_4.js"></script>
+        <script src="data/Taman_5.js"></script>
+<script>
+        var map = L.map('map', {
+            zoomControl:false, scrollWheelZoom:true, maxZoom:28, minZoom:1
+        }).fitBounds([[-6.2881014189258035,106.56863176640418],[-6.103249079863048,106.77644534681836]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/qgis2web/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    var img = popup._contentNode.querySelector('td img');
+                    if (img) {
+                        // If already loaded (cache), update immediately
+                        if (img.complete && img.naturalHeight > 0) {
+                            popup.update();
+                        } else {
+                            img.addEventListener('load', function() {
+                                popup.update();
+                            });
+                            img.addEventListener('error', function() {
+                                popup.update();
+                            });
+                        }
+                    }
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var measureControl = new L.Control.Measure({
+            position: 'topleft',
+            primaryLengthUnit: 'meters',
+            secondaryLengthUnit: 'kilometers',
+            primaryAreaUnit: 'sqmeters',
+            secondaryAreaUnit: 'hectares'
+        });
+        measureControl.addTo(map);
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_GoogleRoad_0');
+        map.getPane('pane_GoogleRoad_0').style.zIndex = 400;
+        var layer_GoogleRoad_0 = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+            pane: 'pane_GoogleRoad_0',
+            opacity: 1.0,
+            attribution: '<a href="https://www.google.at/permissions/geoguidelines/attr-guide.html">Map data ©2015 Google</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 20
+        });
+        layer_GoogleRoad_0;
+        map.addLayer(layer_GoogleRoad_0);
+        function pop_BatasKota_1(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['objectid'] !== null ? autolinker.link(String(feature.properties['objectid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_BatasKota_1_0() {
+            return {
+                pane: 'pane_BatasKota_1',
+                opacity: 1,
+                color: '#0F4C45',
+                dashArray: '',
+                lineCap: 'round',
+                lineJoin: 'round',
+                weight: 3.0,
+                fill: true,
+                fillOpacity: 0.05,
+                fillColor: '#0F4C45',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_BatasKota_1');
+        map.getPane('pane_BatasKota_1').style.zIndex = 401;
+        map.getPane('pane_BatasKota_1').style['mix-blend-mode'] = 'normal';
+        var layer_BatasKota_1 = new L.geoJson(json_BatasKota_1, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_BatasKota_1',
+            layerName: 'layer_BatasKota_1',
+            pane: 'pane_BatasKota_1',
+            onEachFeature: pop_BatasKota_1,
+            style: style_BatasKota_1_0,
+        });
+        bounds_group.addLayer(layer_BatasKota_1);
+        map.addLayer(layer_BatasKota_1);
+        function pop_BatasKecamatan_2(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['objectid'] !== null ? autolinker.link(String(feature.properties['objectid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Nama Objek</strong><br />' + (feature.properties['namobj'] !== null ? autolinker.link(String(feature.properties['namobj']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_BatasKecamatan_2_0() {
+            return {
+                pane: 'pane_BatasKecamatan_2',
+                opacity: 0.9,
+                color: '#4A5568',
+                dashArray: '8,6',
+                lineCap: 'butt',
+                lineJoin: 'round',
+                weight: 1.6,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_BatasKecamatan_2');
+        map.getPane('pane_BatasKecamatan_2').style.zIndex = 402;
+        map.getPane('pane_BatasKecamatan_2').style['mix-blend-mode'] = 'normal';
+        var layer_BatasKecamatan_2 = new L.geoJson(json_BatasKecamatan_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_BatasKecamatan_2',
+            layerName: 'layer_BatasKecamatan_2',
+            pane: 'pane_BatasKecamatan_2',
+            onEachFeature: pop_BatasKecamatan_2,
+            style: style_BatasKecamatan_2_0,
+        });
+        bounds_group.addLayer(layer_BatasKecamatan_2);
+        map.addLayer(layer_BatasKecamatan_2);
+        function pop_JalanUtama_3(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['objectid'] !== null ? autolinker.link(String(feature.properties['objectid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>fungsi_jln</strong><br />' + (feature.properties['fungsi_jln'] !== null ? autolinker.link(String(feature.properties['fungsi_jln']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>nama</strong><br />' + (feature.properties['nama'] !== null ? autolinker.link(String(feature.properties['nama']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_JalanUtama_3_0(feature) {
+            var roadStyles = {
+                'Jalan Tol': {color: '#C0392B', weight: 5, dashArray: ''},
+                'Jalan Arteri Primer': {color: '#E0992B', weight: 4.5, dashArray: ''},
+                'Jalan Arteri Sekunder': {color: '#F2C14E', weight: 3.5, dashArray: ''},
+                'Jalan Kolektor Primer': {color: '#6E7F8D', weight: 3, dashArray: ''},
+                'Jalan Kolektor Sekunder': {color: '#A6B1BA', weight: 2, dashArray: ''},
+                'Jalan KA': {color: '#7A5C8E', weight: 2.5, dashArray: '10,6'}
+            };
+            var st = roadStyles[String(feature.properties['fungsi_jln'])] || {color: '#A6B1BA', weight: 2, dashArray: ''};
+            return {
+                pane: 'pane_JalanUtama_3',
+                opacity: 1,
+                color: st.color,
+                dashArray: st.dashArray,
+                lineCap: 'round',
+                lineJoin: 'round',
+                weight: st.weight,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_JalanUtama_3');
+        map.getPane('pane_JalanUtama_3').style.zIndex = 403;
+        map.getPane('pane_JalanUtama_3').style['mix-blend-mode'] = 'normal';
+        var layer_JalanUtama_3 = new L.geoJson(json_JalanUtama_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_JalanUtama_3',
+            layerName: 'layer_JalanUtama_3',
+            pane: 'pane_JalanUtama_3',
+            onEachFeature: pop_JalanUtama_3,
+            style: style_JalanUtama_3_0,
+        });
+        bounds_group.addLayer(layer_JalanUtama_3);
+        map.addLayer(layer_JalanUtama_3);
+        function pop_HalteBusRapidTransit_4(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['objectid'] !== null ? autolinker.link(String(feature.properties['objectid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Nama Halte</strong><br />' + (feature.properties['nama_halte'] !== null ? autolinker.link(String(feature.properties['nama_halte']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>jenis_halt</strong><br />' + (feature.properties['jenis_halt'] !== null ? autolinker.link(String(feature.properties['jenis_halt']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>tipe_halte</strong><br />' + (feature.properties['tipe_halte'] !== null ? autolinker.link(String(feature.properties['tipe_halte']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function svgIcon(svg) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+        var iconHalte = svgIcon("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='2' y='2' width='28' height='28' rx='4' fill='#1F5FBF' stroke='#fff' stroke-width='3'/><rect x='9.5' y='8.5' width='13' height='11' rx='2.5' fill='#fff'/><rect x='11' y='10.5' width='10' height='4' rx='1' fill='#1F5FBF'/><circle cx='12.5' cy='21.8' r='1.6' fill='#fff'/><circle cx='19.5' cy='21.8' r='1.6' fill='#fff'/></svg>");
+        var iconTaman = svgIcon("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='2' y='2' width='28' height='28' rx='4' fill='#3E8E3E' stroke='#fff' stroke-width='3'/><circle cx='16' cy='13' r='5.5' fill='#fff'/><rect x='15' y='17' width='2' height='6' rx='1' fill='#fff'/></svg>");
+        function style_HalteBusRapidTransit_4_0() {
+            return {
+                pane: 'pane_HalteBusRapidTransit_4',
+        rotationAngle: 0.0,
+        rotationOrigin: 'center center',
+        icon: L.icon({
+            iconUrl: iconHalte,
+            iconSize: [30, 30]
+        }),
+                interactive: true,
+            }
+        }
+        map.createPane('pane_HalteBusRapidTransit_4');
+        map.getPane('pane_HalteBusRapidTransit_4').style.zIndex = 404;
+        map.getPane('pane_HalteBusRapidTransit_4').style['mix-blend-mode'] = 'normal';
+        var layer_HalteBusRapidTransit_4 = new L.geoJson(json_HalteBusRapidTransit_4, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_HalteBusRapidTransit_4',
+            layerName: 'layer_HalteBusRapidTransit_4',
+            pane: 'pane_HalteBusRapidTransit_4',
+            onEachFeature: pop_HalteBusRapidTransit_4,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.marker(latlng, style_HalteBusRapidTransit_4_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_HalteBusRapidTransit_4);
+        map.addLayer(layer_HalteBusRapidTransit_4);
+        function pop_Taman_5(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['objectid'] !== null ? autolinker.link(String(feature.properties['objectid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Nama Objek</strong><br />' + (feature.properties['namobj'] !== null ? autolinker.link(String(feature.properties['namobj']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Kategori</strong><br />' + (feature.properties['kategori'] !== null ? autolinker.link(String(feature.properties['kategori']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Alamat</strong><br />' + (feature.properties['alamat'] !== null ? autolinker.link(String(feature.properties['alamat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2"><strong>Jenis</strong><br />' + (feature.properties['jenis'] !== null ? autolinker.link(String(feature.properties['jenis']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Taman_5_0() {
+            return {
+                pane: 'pane_Taman_5',
+        rotationAngle: 0.0,
+        rotationOrigin: 'center center',
+        icon: L.icon({
+            iconUrl: iconTaman,
+            iconSize: [28, 28]
+        }),
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Taman_5');
+        map.getPane('pane_Taman_5').style.zIndex = 405;
+        map.getPane('pane_Taman_5').style['mix-blend-mode'] = 'normal';
+        var layer_Taman_5 = new L.geoJson(json_Taman_5, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Taman_5',
+            layerName: 'layer_Taman_5',
+            pane: 'pane_Taman_5',
+            onEachFeature: pop_Taman_5,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.marker(latlng, style_Taman_5_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_Taman_5);
+        map.addLayer(layer_Taman_5);
+        var overlaysTree = [
+            {label: '<span class="lg-dot" style="background:#3E8E3E"></span> Taman', layer: layer_Taman_5},
+            {label: '<span class="lg-dot" style="background:#1F5FBF"></span> Halte Bus Rapid Transit', layer: layer_HalteBusRapidTransit_4},
+            {label: 'Jalan Utama<br /><table><tr><td style="text-align:center"><span class="lg-line" style="border-top:5px solid #C0392B"></span></td><td>Jalan Tol</td></tr><tr><td style="text-align:center"><span class="lg-line" style="border-top:4.5px solid #E0992B"></span></td><td>Jalan Arteri Primer</td></tr><tr><td style="text-align:center"><span class="lg-line" style="border-top:3.5px solid #F2C14E"></span></td><td>Jalan Arteri Sekunder</td></tr><tr><td style="text-align:center"><span class="lg-line" style="border-top:3px solid #6E7F8D"></span></td><td>Jalan Kolektor Primer</td></tr><tr><td style="text-align:center"><span class="lg-line" style="border-top:2px solid #A6B1BA"></span></td><td>Jalan Kolektor Sekunder</td></tr><tr><td style="text-align:center"><span class="lg-line" style="border-top:2.5px dashed #7A5C8E"></span></td><td>Jalan KA</td></tr></table>', layer: layer_JalanUtama_3},
+            {label: '<span class="lg-line" style="border-top:2px dashed #4A5568"></span> Batas Kecamatan', layer: layer_BatasKecamatan_2},
+            {label: '<span class="lg-box"></span> Batas Kota', layer: layer_BatasKota_1},
+            {label: "Google Road", layer: layer_GoogleRoad_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            // toggle Collapsed/Expanded and apply new Layers List height
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			// apply new Layers List height if toggle layerstree
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            // Collapsed/Expanded at Start to apply new height
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            // Collapsed touch/small screen
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        setBounds();
+        
+
+</script>
+<script>
+(function(){
+  var d=document.getElementById('drawer'),sc=document.getElementById('scrim'),ob=document.getElementById('openInfo');
+  function set(o){d.classList.toggle('open',o);sc.classList.toggle('open',o);d.setAttribute('aria-hidden',String(!o));ob.setAttribute('aria-expanded',String(o));if(o)document.getElementById('closeInfo').focus();else ob.focus();}
+  ob.addEventListener('click',function(){set(true)});
+  document.getElementById('closeInfo').addEventListener('click',function(){set(false)});
+  sc.addEventListener('click',function(){set(false)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&d.classList.contains('open'))set(false)});
+})();
+</script>
+</body>
+</html>
